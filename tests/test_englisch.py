@@ -7,7 +7,7 @@ import json
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+from pytest_homeassistant.common import MockConfigEntry, async_mock_service
 
 from custom_components.vorratskeller.const import DOMAIN, GRUPPEN_ICONS
 from custom_components.vorratskeller.lager import make_id

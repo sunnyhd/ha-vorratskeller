@@ -30,7 +30,7 @@ was ist da, was fehlt, was läuft ab, Nachkauf auf die HA-Einkaufsliste, Push-Na
 - `frontend/vorratskeller.js`: Karte `custom:vorratskeller-card` (entnahme, scanner, fehlend, ablaufend, etiketten)
   und Strategie `custom:vorratskeller` (6 Ansichten), ohne Build. `frontend/vendor/`: barcode-detector/zxing-wasm
   und qrcode-generator, lokal ausgeliefert (`scripts/vendor.sh`, Lizenzen in `LICENSES.md`).
-- Tests: `tests/` (pytest-homeassistant-custom-component 0.13.375 = HA 2026.10.4), `tests/frontend/` (node --test).
+- Tests: `tests/` (pytest-homeassistant 2026.12.2 = HA 2026.12.2; Nachfolger von pytest-homeassistant-custom-component, seit HA 2026.11 offiziell), `tests/frontend/` (node --test).
   CI: `.github/workflows/validate.yml` (hassfest, HACS, ruff, pytest, node).
 - Lokales HA: `config/` (gitignored, 127.0.0.1:18123, trusted_networks nur localhost), `.venv/bin/hass -c config`.
 

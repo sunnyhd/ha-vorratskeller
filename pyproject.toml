@@ -5,11 +5,14 @@ description = "Lagerverwaltung für den Vorratskeller als Home-Assistant-Integra
 requires-python = ">=3.14"
 
 [dependency-groups]
-dev = ["pytest-homeassistant-custom-component==0.13.375", "home-assistant-frontend==20260930.5"]
+dev = ["pytest-homeassistant==2026.12.2", "home-assistant-frontend==20261125.5"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+# HA setzt seinen httpx-Alias vor respx (Vorgabe von pytest-homeassistant)
+addopts = "-p no:respx"
+pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.ruff]
