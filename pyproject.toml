@@ -2,7 +2,7 @@
 name = "ha-vorratskeller"
 version = "0.1.0"
 description = "Lagerverwaltung für den Vorratskeller als Home-Assistant-Integration"
-requires-python = ">=3.14"
+requires-python = ">=3.14.2"
 
 [dependency-groups]
 dev = ["pytest-homeassistant==2026.12.2", "home-assistant-frontend==20261125.5"]

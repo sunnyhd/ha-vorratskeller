@@ -41,7 +41,7 @@ jobs:
           node-version: "22"
       - name: Abhängigkeiten
         run: |
-          uv venv --python 3.14 .venv
+          uv venv --python ">=3.14.2" .venv
           uv pip install --python .venv/bin/python pytest-homeassistant==2026.12.2 home-assistant-frontend==20261125.5 ruff
       - name: Ruff
         run: |
