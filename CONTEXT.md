@@ -30,7 +30,7 @@ was ist da, was fehlt, was läuft ab, Nachkauf auf die HA-Einkaufsliste, Push-Na
 - `frontend/vorratskeller.js`: Karte `custom:vorratskeller-card` (entnahme, scanner, fehlend, ablaufend, etiketten)
   und Strategie `custom:vorratskeller` (6 Ansichten), ohne Build. `frontend/vendor/`: barcode-detector/zxing-wasm
   und qrcode-generator, lokal ausgeliefert (`scripts/vendor.sh`, Lizenzen in `LICENSES.md`).
-- Tests: `tests/` (pytest-homeassistant-custom-component 0.13.375 = HA 2026.10.4), `tests/frontend/` (node --test).
+- Tests: `tests/` (pytest-homeassistant 2026.12.2 = HA 2026.12.2; Nachfolger von pytest-homeassistant-custom-component, seit HA 2026.11 offiziell), `tests/frontend/` (node --test).
   CI: `.github/workflows/validate.yml` (hassfest, HACS, ruff, pytest, node).
 - Lokales HA: `config/` (gitignored, 127.0.0.1:18123, trusted_networks nur localhost), `.venv/bin/hass -c config`.
 
@@ -59,8 +59,7 @@ zxing-Rückfall erkennt QR, WASM vom eigenen Server, keine Anfragen nach außen 
 - 0.2.0 (PR #4): Deutsch/Englisch (Oberfläche nach Benutzersprache, Daten/Einheiten/Nachrichten nach
   Systemsprache, `texte.py`, `data/checkliste.en.json`), Icon/Logo hell+dunkel (`scripts/brand.py`), Issue-Vorlagen.
   0.3.0 (PR #5): Karte `kopf` (Ring, Reichweite, Gruppen-Balken) und `regal` (Regal/Boden aus Fachnamen), Ansicht Regal.
-  #4 und #5 ohne Codex-Review gemergt (Codex-Limit; KB 2026-11-22). Offene Prüffälle: Einkaufsliste nach
-  Sprachwechsel (Suffix ändert sich, Dubletten möglich), Statistik-Einheit der Zähler-Sensoren bei Sprachwechsel.
+  #4 und #5 ohne Codex-Review gemergt (Codex-Limit; KB 2026-11-22). Offener Prüffall: Statistik-Einheit der Zähler-Sensoren bei Sprachwechsel.
 - 0.4.x: Übersicht als Satz mit Ring und Gruppen-Ringen, gezeichnetes Regal (Gefäßform aus Packung/Hinweis,
   Feld `form` je Produkt überschreibbar), Ansicht Panel für das Tablet, leerer Start mit Anleitung,
   Dialog „Neues Dashboard“: `getCreateSuggestions` (Titel, Symbol) und Vorschaubild (in dashboard-card gesetzt,
@@ -89,7 +88,7 @@ zxing-Rückfall erkennt QR, WASM vom eigenen Server, keine Anfragen nach außen 
 - Wochenstunde (KB, 2026-11-27): Sonntag 18:00 schlägt eine geplante Aufgabe 2–3 Punkte vor (vorher Issues,
   HA-Kompatibilität, CI prüfen); KB wählt; ca. 1 h Umsetzung mit Tests, lokalem HA, Codex-Review und PR; Merge,
   Release, Einspielen nur mit KB; KB prüft die Neuerung der Vorwoche 5 min zu Hause. Pflege vor Funktion.
-  Liste (Reihenfolge KB): A Sprachwechsel-Dubletten auf der Einkaufsliste, C Abhaken → Einlagern-Dialog,
+  Liste (Reihenfolge KB): ~~A Sprachwechsel-Dubletten~~ (2026-12-11 gebaut, mit Tests auf HA 2026.12), C Abhaken → Einlagern-Dialog,
   B Blueprint Erinnerung im Geschäft, D Kalender der Ablaufdaten; danach E Assist-Sprachbefehle,
   F Verbrauch aus Journal → Soll-Vorschlag (nie automatisch), G CSV-Export, H Kamera-Inventur Entscheidungsvorlage.
 - Zurückgestellt (KB): Amazon-Affiliate-Link zu den Zweckform-Bögen. Hinweis: Partnerlinks laut
@@ -103,4 +102,6 @@ zxing-Rückfall erkennt QR, WASM vom eigenen Server, keine Anfragen nach außen 
 - KB: Kellertablet-Benutzer in HA mit „nur lokal anmelden“ (HA über Cloudflare erreichbar).
 - Nicht geprüft: Dialog „Neues Dashboard“ → Community-Dashboards (Bildschirm im Test nicht verfügbar;
   Dashboard per gleicher WebSocket-API angelegt), Druck der Etiketten, Kamera am echten Gerät.
+- Einkaufsliste: Wird ein fehlendes Produkt umbenannt, bleibt der alte Eintrag offen und der nächste Abgleich
+  legt einen zweiten an (Codex-Review 2026-12-11, Bestand seit 0.5.2).
 - Später möglich: To-do-Liste „bald verbrauchen“, Diagnose-Download, Produkt-QR-Etiketten.

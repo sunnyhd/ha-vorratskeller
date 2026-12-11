@@ -246,9 +246,9 @@ Einrichten wird es wieder geladen.
 ## Entwicklung
 
 ```bash
-uv venv --python 3.14 .venv
+uv venv --python ">=3.14.2" .venv
 uv pip install --python .venv/bin/python \
-  pytest-homeassistant-custom-component==0.13.375 home-assistant-frontend==20260930.5 ruff
+  pytest-homeassistant==2026.12.2 home-assistant-frontend==20261125.5 ruff
 .venv/bin/python -m pytest tests -q
 node --test tests/frontend/*.test.mjs
 ```
