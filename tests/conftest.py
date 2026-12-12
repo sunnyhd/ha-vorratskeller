@@ -7,7 +7,7 @@ from datetime import datetime
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vorratskeller.const import (
     CONF_CHECKLISTE,
@@ -23,9 +23,10 @@ from custom_components.vorratskeller.const import (
 JETZT = datetime(2026, 11, 22, 12, 0, 0)
 
 
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
-    """Custom Integrations in allen Tests laden."""
+@pytest.fixture
+def hass_config_dir(hass_tmp_config_dir: str) -> str:
+    """Eigenes Konfigurationsverzeichnis je Test; die Integration legt dort ihren Blueprint ab."""
+    return hass_tmp_config_dir
 
 
 @pytest.fixture

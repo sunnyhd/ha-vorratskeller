@@ -9,7 +9,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
 import pytest
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     async_fire_time_changed,
     async_mock_service,
@@ -92,6 +92,35 @@ async def test_einkaufsliste_without_duplicates(
     await hass.async_block_till_done()
     offen = await items(hass, einkaufsliste, ["needs_action"])
     assert [i["summary"] for i in offen].count("H-Milch (Vorrat)") == 1
+
+
+@pytest.mark.parametrize("options", [{"einkaufsliste": "todo.shopping_list"}])
+async def test_einkaufsliste_sprachwechsel_ohne_dubletten(
+    hass: HomeAssistant, einkaufsliste: str, setup_integration: MockConfigEntry
+) -> None:
+    """Nach einem Wechsel der Systemsprache bleiben offene Einträge erkannt."""
+    manager = setup_integration.runtime_data
+    await manager.async_sync_einkaufsliste()
+    vorher = await items(hass, einkaufsliste)
+    assert "H-Milch (Vorrat)" in {i["summary"] for i in vorher}
+
+    hass.config.language = "en"
+    assert await manager.async_sync_einkaufsliste() == 0
+    assert len(await items(hass, einkaufsliste)) == len(vorher)
+
+    # erledigt und wieder fehlend: neuer Eintrag mit englischem Zusatz
+    await hass.services.async_call(
+        "todo",
+        "update_item",
+        {"entity_id": einkaufsliste, "item": "H-Milch (Vorrat)", "status": "completed"},
+        blocking=True,
+    )
+    assert await manager.async_sync_einkaufsliste() == 1
+    offen = {i["summary"] for i in await items(hass, einkaufsliste, ["needs_action"])}
+    assert "H-Milch (pantry)" in offen
+
+    hass.config.language = "de"
+    assert await manager.async_sync_einkaufsliste() == 0
 
 
 @pytest.mark.parametrize(

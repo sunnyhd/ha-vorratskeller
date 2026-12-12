@@ -40,7 +40,7 @@ from .const import (
     WOCHENTAGE,
 )
 from .lager import Lager, LagerError, Produkt
-from .texte import text
+from .texte import TEXTE, text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -242,8 +242,9 @@ class VorratskellerManager:
     async def async_sync_einkaufsliste(self, context: Context | None = None) -> int:
         """Setze fehlende Produkte auf die Einkaufsliste, ohne Dubletten.
 
-        Offene Einträge mit gleichem Text gelten als vorhanden; erledigte nicht,
-        damit ein Produkt nach dem Einkauf wieder auf die Liste kommt, wenn es erneut fehlt.
+        Offene Einträge mit gleichem Text gelten als vorhanden, auch mit dem Zusatz einer
+        anderen Sprache (nach einem Sprachwechsel); erledigte nicht, damit ein Produkt nach
+        dem Einkauf wieder auf die Liste kommt, wenn es erneut fehlt.
         Läufe sind serialisiert; jeder liest die Liste und den Bestand neu.
         """
         async with self._sync_lock:
@@ -278,10 +279,11 @@ class VorratskellerManager:
             int(state.attributes.get(ATTR_SUPPORTED_FEATURES, 0))
             & TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
         )
+        suffixe = {texte["einkauf_suffix"] for texte in TEXTE.values()}
         neu = 0
         for produkt, fehlt in fehlende:
             summary = f"{produkt.name}{text(self.hass, 'einkauf_suffix')}"
-            if summary.casefold() in offen:
+            if any(f"{produkt.name}{suffix}".casefold() in offen for suffix in suffixe):
                 continue
             data: dict[str, Any] = {ATTR_ENTITY_ID: entity_id, "item": summary}
             if mit_beschreibung:
