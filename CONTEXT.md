@@ -72,11 +72,11 @@ zxing-Rückfall erkennt QR, WASM vom eigenen Server, keine Anfragen nach außen 
   „+“ fragt Menge und MHD ab, Wochenbericht mit Überschuss und Namen der fehlenden Produkte, Blueprint
   `blueprints/automation/vorratskeller/push_vorrat.yaml` (Test in `tests/test_blueprint.py`).
   Bearbeiten-Modus und Ortsfilter liegen in `SITZUNG` (Modul), weil HA die Karten bei neuen Sensoren neu aufbaut.
-- 0.6.1 (vorbereitet, Release mit KB): keine Dubletten auf der Einkaufsliste nach Sprachwechsel oder Umbenennen.
+- 0.6.1 (Release 2026-12-14): keine Dubletten auf der Einkaufsliste nach Sprachwechsel oder Umbenennen.
   Beim Umbenennen zieht der offene Eintrag mit (`todo.update_item` mit `rename`, Zusatz bleibt); steht der neue
   Name schon offen, wird der alte entfernt; erledigte Einträge bleiben. Tests auf HA 2026.12 (`pytest-homeassistant`).
   Umbenennungen merkt `produkt_aendern` je Produkt vor, der nächste Abgleich zieht sie unter derselben Sperre nach.
-- Releases bis v0.6.0 erstellt; installiert zu Hause (KB), Dashboard angelegt. Tests zu Hause stehen aus (KB:
+- Releases bis v0.6.1 erstellt (2026-12-14); zu Hause installiert ist v0.6.0 (KB), Dashboard angelegt. 0.6.1 einspielen und prüfen: Umbenennen, Sprachwechsel, Protokolle. Tests zu Hause stehen aus (KB:
   „testen später“): Kamera, Etikettendruck auf echtem Bogen, Panel am Tablet.
 - Marketplace: Antrag hacs/default#14729 am 2026-11-24 aufgenommen (Frenck). Vorratskeller steht in der
   Standardliste; READMEs führen zuerst die Suche, das Hinzufügen per Link nur noch als Ausweg.
@@ -92,7 +92,7 @@ zxing-Rückfall erkennt QR, WASM vom eigenen Server, keine Anfragen nach außen 
 - Wochenstunde (KB, 2026-11-27): Sonntag 18:00 schlägt eine geplante Aufgabe 2–3 Punkte vor (vorher Issues,
   HA-Kompatibilität, CI prüfen); KB wählt; ca. 1 h Umsetzung mit Tests, lokalem HA, Codex-Review und PR; Merge,
   Release, Einspielen nur mit KB; KB prüft die Neuerung der Vorwoche 5 min zu Hause. Pflege vor Funktion.
-  Liste (Reihenfolge KB): ~~A Sprachwechsel-Dubletten~~ (2026-12-11 gebaut, mit Tests auf HA 2026.12; 2026-12-14 Umbenennen-Dubletten behoben, 0.6.1 vorbereitet), C Abhaken → Einlagern-Dialog,
+  Liste (Reihenfolge KB): ~~A Sprachwechsel-Dubletten~~ (2026-12-11 gebaut, mit Tests auf HA 2026.12; 2026-12-14 Umbenennen-Dubletten behoben, Release 0.6.1), C Abhaken → Einlagern-Dialog,
   B Blueprint Erinnerung im Geschäft, D Kalender der Ablaufdaten; danach E Assist-Sprachbefehle,
   F Verbrauch aus Journal → Soll-Vorschlag (nie automatisch), G CSV-Export, H Kamera-Inventur Entscheidungsvorlage.
 - Zurückgestellt (KB): Amazon-Affiliate-Link zu den Zweckform-Bögen. Hinweis: Partnerlinks laut
