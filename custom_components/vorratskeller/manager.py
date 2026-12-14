@@ -225,8 +225,14 @@ class VorratskellerManager:
     def produkt_aendern(
         self, produkt: Produkt, daten: dict[str, Any], user_id: str | None
     ) -> Produkt:
-        """Ändere ein Produkt."""
-        return self._run(self.lager.produkt_aendern, produkt.id, daten, user_id=user_id)
+        """Ändere ein Produkt; bei neuem Namen ziehen offene Einträge der Einkaufsliste mit."""
+        alt = produkt.name
+        produkt = self._run(self.lager.produkt_aendern, produkt.id, daten, user_id=user_id)
+        if produkt.name != alt and self.entry.options.get(CONF_EINKAUFSLISTE):
+            self.hass.async_create_task(
+                self.async_einkauf_umbenennen(alt, produkt.name), eager_start=True
+            )
+        return produkt
 
     def fach_umbenennen(self, alt: str, neu: str, ort: str | None, user_id: str | None) -> int:
         """Benenne ein Fach in allen Produkten um."""
@@ -252,6 +258,68 @@ class VorratskellerManager:
                 return 0
             return await self._sync_einkaufsliste(context)
 
+    async def async_einkauf_umbenennen(
+        self, alt: str, neu: str, context: Context | None = None
+    ) -> None:
+        """Benenne offene Einträge eines umbenannten Produkts um (Zusatz bleibt erhalten).
+
+        Steht der neue Name schon offen auf der Liste, wird der alte Eintrag entfernt.
+        Erledigte Einträge bleiben unverändert. Läuft unter derselben Sperre wie der Abgleich.
+        """
+        async with self._sync_lock:
+            if self._stopped:
+                return
+            entity_id = self.entry.options.get(CONF_EINKAUFSLISTE)
+            if not entity_id or self.hass.states.get(entity_id) is None:
+                return
+            items = await self._offene_eintraege(entity_id, context)
+            offen = {str(item.get("summary", "")).casefold() for item in items}
+            for item in items:
+                summary = str(item.get("summary", ""))
+                for suffix in self._suffixe():
+                    if summary.casefold() != f"{alt}{suffix}".casefold():
+                        continue
+                    ziel = f"{neu}{suffix}"
+                    ref = item.get("uid") or summary
+                    andere = offen - {summary.casefold()}
+                    if any(f"{neu}{s}".casefold() in andere for s in self._suffixe()):
+                        await self.hass.services.async_call(
+                            "todo",
+                            "remove_item",
+                            {ATTR_ENTITY_ID: entity_id, "item": ref},
+                            blocking=True,
+                            context=context,
+                        )
+                    else:
+                        await self.hass.services.async_call(
+                            "todo",
+                            "update_item",
+                            {ATTR_ENTITY_ID: entity_id, "item": ref, "rename": ziel},
+                            blocking=True,
+                            context=context,
+                        )
+                        offen.discard(summary.casefold())
+                        offen.add(ziel.casefold())
+                    break
+
+    @staticmethod
+    def _suffixe() -> set[str]:
+        """Zusätze aller Sprachen, damit Einträge auch nach einem Sprachwechsel zählen."""
+        return {texte["einkauf_suffix"] for texte in TEXTE.values()}
+
+    async def _offene_eintraege(
+        self, entity_id: str, context: Context | None
+    ) -> list[dict[str, Any]]:
+        response = await self.hass.services.async_call(
+            "todo",
+            "get_items",
+            {ATTR_ENTITY_ID: entity_id, "status": ["needs_action"]},
+            blocking=True,
+            return_response=True,
+            context=context,
+        )
+        return list(response.get(entity_id, {}).get("items", []))  # type: ignore[union-attr]
+
     async def _sync_einkaufsliste(self, context: Context | None) -> int:
         entity_id = self.entry.options.get(CONF_EINKAUFSLISTE)
         if not entity_id:
@@ -263,23 +331,15 @@ class VorratskellerManager:
         fehlende = self.lager.fehlende()
         if not fehlende:
             return 0
-        response = await self.hass.services.async_call(
-            "todo",
-            "get_items",
-            {ATTR_ENTITY_ID: entity_id, "status": ["needs_action"]},
-            blocking=True,
-            return_response=True,
-            context=context,
-        )
         offen = {
             str(item.get("summary", "")).casefold()
-            for item in response.get(entity_id, {}).get("items", [])  # type: ignore[union-attr]
+            for item in await self._offene_eintraege(entity_id, context)
         }
         mit_beschreibung = bool(
             int(state.attributes.get(ATTR_SUPPORTED_FEATURES, 0))
             & TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
         )
-        suffixe = {texte["einkauf_suffix"] for texte in TEXTE.values()}
+        suffixe = self._suffixe()
         neu = 0
         for produkt, fehlt in fehlende:
             summary = f"{produkt.name}{text(self.hass, 'einkauf_suffix')}"

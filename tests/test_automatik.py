@@ -123,6 +123,96 @@ async def test_einkaufsliste_sprachwechsel_ohne_dubletten(
     assert await manager.async_sync_einkaufsliste() == 0
 
 
+@pytest.mark.parametrize("options", [{"einkaufsliste": "todo.shopping_list"}])
+async def test_einkaufsliste_umbenennen_ohne_dubletten(
+    hass: HomeAssistant,
+    einkaufsliste: str,
+    setup_integration: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Ein umbenanntes fehlendes Produkt behält seinen offenen Eintrag, mit neuem Namen."""
+    manager = setup_integration.runtime_data
+    await manager.async_sync_einkaufsliste()
+    vorher = await items(hass, einkaufsliste)
+    assert "H-Milch (Vorrat)" in {i["summary"] for i in vorher}
+
+    await hass.services.async_call(
+        DOMAIN, "produkt_aendern", {"produkt": "h-milch", "name": "Haltbare Milch"}, blocking=True
+    )
+    freezer.tick(6)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert await manager.async_sync_einkaufsliste() == 0
+
+    nachher = await items(hass, einkaufsliste)
+    assert len(nachher) == len(vorher)
+    summaries = [i["summary"] for i in nachher]
+    assert "H-Milch (Vorrat)" not in summaries
+    assert summaries.count("Haltbare Milch (Vorrat)") == 1
+
+
+@pytest.mark.parametrize("options", [{"einkaufsliste": "todo.shopping_list"}])
+async def test_einkaufsliste_umbenennen_neuer_name_schon_offen(
+    hass: HomeAssistant, einkaufsliste: str, setup_integration: MockConfigEntry
+) -> None:
+    """Steht der neue Name schon offen auf der Liste, verschwindet der alte Eintrag."""
+    manager = setup_integration.runtime_data
+    await manager.async_sync_einkaufsliste()
+    vorher = await items(hass, einkaufsliste)
+    await hass.services.async_call(
+        "todo",
+        "add_item",
+        {"entity_id": einkaufsliste, "item": "Haltbare Milch (pantry)"},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        DOMAIN, "produkt_aendern", {"produkt": "h-milch", "name": "Haltbare Milch"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    summaries = [i["summary"] for i in await items(hass, einkaufsliste, ["needs_action"])]
+    assert "H-Milch (Vorrat)" not in summaries
+    assert summaries.count("Haltbare Milch (pantry)") == 1
+    assert len(summaries) == len(vorher)
+
+
+@pytest.mark.parametrize("options", [{"einkaufsliste": "todo.shopping_list"}])
+async def test_einkaufsliste_umbenennen_nur_schreibweise(
+    hass: HomeAssistant, einkaufsliste: str, setup_integration: MockConfigEntry
+) -> None:
+    """Ändert sich nur die Groß- und Kleinschreibung, bleibt der Eintrag erhalten."""
+    manager = setup_integration.runtime_data
+    await manager.async_sync_einkaufsliste()
+    vorher = await items(hass, einkaufsliste)
+    await hass.services.async_call(
+        DOMAIN, "produkt_aendern", {"produkt": "h-milch", "name": "H-MILCH"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    summaries = [i["summary"] for i in await items(hass, einkaufsliste)]
+    assert len(summaries) == len(vorher)
+    assert summaries.count("H-MILCH (Vorrat)") == 1
+
+
+@pytest.mark.parametrize("options", [{"einkaufsliste": "todo.shopping_list"}])
+async def test_einkaufsliste_umbenennen_erledigt_bleibt(
+    hass: HomeAssistant, einkaufsliste: str, setup_integration: MockConfigEntry
+) -> None:
+    """Erledigte Einträge bleiben beim Umbenennen unverändert (Einkaufshistorie)."""
+    manager = setup_integration.runtime_data
+    await manager.async_sync_einkaufsliste()
+    await hass.services.async_call(
+        "todo",
+        "update_item",
+        {"entity_id": einkaufsliste, "item": "H-Milch (Vorrat)", "status": "completed"},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        DOMAIN, "produkt_aendern", {"produkt": "h-milch", "name": "Haltbare Milch"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    erledigt = [i["summary"] for i in await items(hass, einkaufsliste, ["completed"])]
+    assert erledigt == ["H-Milch (Vorrat)"]
+
+
 @pytest.mark.parametrize(
     "options",
     [{"notify_dienst": "notify.handy", "wochentag": "sat", "uhrzeit": "10:00:00", "warn_tage": 30}],

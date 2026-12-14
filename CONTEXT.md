@@ -22,7 +22,7 @@ was ist da, was fehlt, was läuft ab, Nachkauf auf die HA-Einkaufsliste, Push-Na
 - Raum 3 × 4 m, Stahlregal links 2,4 m und rechts 1,6 m (je 5 Böden, 40 cm tief), weißes Regal 1 m (4 Fächer);
   Wasser in 13 Mehrweg-Glaskästen neben dem linken Regal.
 
-## Aufbau (Version 0.6.0, Stand 2026-11-22, auf `main`)
+## Aufbau (Version 0.6.1, Stand 2026-12-14, auf `main`)
 - `custom_components/vorratskeller/`: `lager.py` (Fachlogik ohne HA: Produkte, Chargen, FIFO, Inventur,
   Reichweite, Journal), `seed.py` (Erstbefüllung aus `data/checkliste.json`, Soll auf Personen/Tage umgerechnet),
   `manager.py` (Store `.storage/vorratskeller`, Einkaufsliste, Wochenbericht, Mitternachts-Aktualisierung),
@@ -72,6 +72,9 @@ zxing-Rückfall erkennt QR, WASM vom eigenen Server, keine Anfragen nach außen 
   „+“ fragt Menge und MHD ab, Wochenbericht mit Überschuss und Namen der fehlenden Produkte, Blueprint
   `blueprints/automation/vorratskeller/push_vorrat.yaml` (Test in `tests/test_blueprint.py`).
   Bearbeiten-Modus und Ortsfilter liegen in `SITZUNG` (Modul), weil HA die Karten bei neuen Sensoren neu aufbaut.
+- 0.6.1 (vorbereitet, Release mit KB): keine Dubletten auf der Einkaufsliste nach Sprachwechsel oder Umbenennen.
+  Beim Umbenennen zieht der offene Eintrag mit (`todo.update_item` mit `rename`, Zusatz bleibt); steht der neue
+  Name schon offen, wird der alte entfernt; erledigte Einträge bleiben. Tests auf HA 2026.12 (`pytest-homeassistant`).
 - Releases bis v0.6.0 erstellt; installiert zu Hause (KB), Dashboard angelegt. Tests zu Hause stehen aus (KB:
   „testen später“): Kamera, Etikettendruck auf echtem Bogen, Panel am Tablet.
 - Marketplace: Antrag hacs/default#14729 am 2026-11-24 aufgenommen (Frenck). Vorratskeller steht in der
@@ -88,7 +91,7 @@ zxing-Rückfall erkennt QR, WASM vom eigenen Server, keine Anfragen nach außen 
 - Wochenstunde (KB, 2026-11-27): Sonntag 18:00 schlägt eine geplante Aufgabe 2–3 Punkte vor (vorher Issues,
   HA-Kompatibilität, CI prüfen); KB wählt; ca. 1 h Umsetzung mit Tests, lokalem HA, Codex-Review und PR; Merge,
   Release, Einspielen nur mit KB; KB prüft die Neuerung der Vorwoche 5 min zu Hause. Pflege vor Funktion.
-  Liste (Reihenfolge KB): ~~A Sprachwechsel-Dubletten~~ (2026-12-11 gebaut, mit Tests auf HA 2026.12), C Abhaken → Einlagern-Dialog,
+  Liste (Reihenfolge KB): ~~A Sprachwechsel-Dubletten~~ (2026-12-11 gebaut, mit Tests auf HA 2026.12; 2026-12-14 Umbenennen-Dubletten behoben, 0.6.1 vorbereitet), C Abhaken → Einlagern-Dialog,
   B Blueprint Erinnerung im Geschäft, D Kalender der Ablaufdaten; danach E Assist-Sprachbefehle,
   F Verbrauch aus Journal → Soll-Vorschlag (nie automatisch), G CSV-Export, H Kamera-Inventur Entscheidungsvorlage.
 - Zurückgestellt (KB): Amazon-Affiliate-Link zu den Zweckform-Bögen. Hinweis: Partnerlinks laut
@@ -102,6 +105,4 @@ zxing-Rückfall erkennt QR, WASM vom eigenen Server, keine Anfragen nach außen 
 - KB: Kellertablet-Benutzer in HA mit „nur lokal anmelden“ (HA über Cloudflare erreichbar).
 - Nicht geprüft: Dialog „Neues Dashboard“ → Community-Dashboards (Bildschirm im Test nicht verfügbar;
   Dashboard per gleicher WebSocket-API angelegt), Druck der Etiketten, Kamera am echten Gerät.
-- Einkaufsliste: Wird ein fehlendes Produkt umbenannt, bleibt der alte Eintrag offen und der nächste Abgleich
-  legt einen zweiten an (Codex-Review 2026-12-11, Bestand seit 0.5.2).
 - Später möglich: To-do-Liste „bald verbrauchen“, Diagnose-Download, Produkt-QR-Etiketten.
