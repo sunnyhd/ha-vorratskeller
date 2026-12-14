@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.setup import async_setup_component
 import pytest
 from pytest_homeassistant.common import (
@@ -168,7 +170,7 @@ async def test_einkaufsliste_umbenennen_neuer_name_schon_offen(
     await hass.services.async_call(
         DOMAIN, "produkt_aendern", {"produkt": "h-milch", "name": "Haltbare Milch"}, blocking=True
     )
-    await hass.async_block_till_done()
+    assert await manager.async_sync_einkaufsliste() == 0
     summaries = [i["summary"] for i in await items(hass, einkaufsliste, ["needs_action"])]
     assert "H-Milch (Vorrat)" not in summaries
     assert summaries.count("Haltbare Milch (pantry)") == 1
@@ -186,10 +188,61 @@ async def test_einkaufsliste_umbenennen_nur_schreibweise(
     await hass.services.async_call(
         DOMAIN, "produkt_aendern", {"produkt": "h-milch", "name": "H-MILCH"}, blocking=True
     )
-    await hass.async_block_till_done()
+    assert await manager.async_sync_einkaufsliste() == 0
     summaries = [i["summary"] for i in await items(hass, einkaufsliste)]
     assert len(summaries) == len(vorher)
     assert summaries.count("H-MILCH (Vorrat)") == 1
+
+
+@pytest.mark.parametrize("options", [{"einkaufsliste": "todo.shopping_list"}])
+async def test_einkaufsliste_umbenennen_beide_sprachen_offen(
+    hass: HomeAssistant, einkaufsliste: str, setup_integration: MockConfigEntry
+) -> None:
+    """Offen mit beiden Sprachzusätzen: genau ein Eintrag bleibt, auch bei gleicher Schreibweise."""
+    manager = setup_integration.runtime_data
+    await manager.async_sync_einkaufsliste()
+    vorher = await items(hass, einkaufsliste)
+    await hass.services.async_call(
+        "todo",
+        "add_item",
+        {"entity_id": einkaufsliste, "item": "H-Milch (pantry)"},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        DOMAIN, "produkt_aendern", {"produkt": "h-milch", "name": "H-MILCH"}, blocking=True
+    )
+    assert await manager.async_sync_einkaufsliste() == 0
+    summaries = [i["summary"] for i in await items(hass, einkaufsliste)]
+    milch = [x for x in summaries if x.casefold().startswith("h-milch")]
+    assert milch == ["H-MILCH (Vorrat)"]
+    assert len(summaries) == len(vorher)
+
+
+@pytest.mark.parametrize("options", [{"einkaufsliste": "todo.shopping_list"}])
+async def test_einkaufsliste_umbenennen_fehler_ohne_dublette(
+    hass: HomeAssistant, einkaufsliste: str, setup_integration: MockConfigEntry
+) -> None:
+    """Scheitert das Umbenennen, entsteht keine Dublette; der nächste Abgleich holt es nach."""
+    manager = setup_integration.runtime_data
+    await manager.async_sync_einkaufsliste()
+    vorher = await items(hass, einkaufsliste)
+    await hass.services.async_call(
+        DOMAIN, "produkt_aendern", {"produkt": "h-milch", "name": "Haltbare Milch"}, blocking=True
+    )
+    with patch(
+        "homeassistant.components.shopping_list.todo.ShoppingTodoListEntity.async_update_todo_item",
+        side_effect=HomeAssistantError("Liste nicht erreichbar"),
+    ):
+        assert await manager.async_sync_einkaufsliste() == 0
+    summaries = [i["summary"] for i in await items(hass, einkaufsliste)]
+    assert "H-Milch (Vorrat)" in summaries
+    assert "Haltbare Milch (Vorrat)" not in summaries
+    assert len(summaries) == len(vorher)
+
+    assert await manager.async_sync_einkaufsliste() == 0
+    summaries = [i["summary"] for i in await items(hass, einkaufsliste)]
+    assert summaries.count("Haltbare Milch (Vorrat)") == 1
+    assert "H-Milch (Vorrat)" not in summaries
 
 
 @pytest.mark.parametrize("options", [{"einkaufsliste": "todo.shopping_list"}])
@@ -208,7 +261,8 @@ async def test_einkaufsliste_umbenennen_erledigt_bleibt(
     await hass.services.async_call(
         DOMAIN, "produkt_aendern", {"produkt": "h-milch", "name": "Haltbare Milch"}, blocking=True
     )
-    await hass.async_block_till_done()
+    # fehlt weiterhin, kein offener Eintrag: der Abgleich legt einen neuen an
+    assert await manager.async_sync_einkaufsliste() == 1
     erledigt = [i["summary"] for i in await items(hass, einkaufsliste, ["completed"])]
     assert erledigt == ["H-Milch (Vorrat)"]
 
