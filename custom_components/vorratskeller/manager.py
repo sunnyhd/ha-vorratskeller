@@ -64,6 +64,9 @@ class VorratskellerManager:
         self._unsubs: list[CALLBACK_TYPE] = []
         # Abgleiche nacheinander: gleichzeitige Läufe sähen dieselbe Liste und fügten doppelt hinzu
         self._sync_lock = asyncio.Lock()
+        # Umbenannte Produkte: Kennung → (Name beim letzten Abgleich, neuer Name);
+        # der nächste Abgleich zieht ihre offenen Einträge nach, Ketten A→B→C nur einmal
+        self._umbenennungen: dict[str, tuple[str, str]] = {}
         self._stopped = False
         self._sync_debouncer = Debouncer(
             hass,
@@ -116,6 +119,9 @@ class VorratskellerManager:
         self._stopped = True
         for unsub in self._unsubs:
             unsub()
+        # laufenden Abgleich zu Ende schreiben lassen, danach schreibt keiner mehr
+        async with self._sync_lock:
+            pass
         self._unsubs.clear()
         self._sync_debouncer.async_shutdown()
         await self._store.async_save(self.lager.to_dict())
@@ -225,8 +231,17 @@ class VorratskellerManager:
     def produkt_aendern(
         self, produkt: Produkt, daten: dict[str, Any], user_id: str | None
     ) -> Produkt:
-        """Ändere ein Produkt."""
-        return self._run(self.lager.produkt_aendern, produkt.id, daten, user_id=user_id)
+        """Ändere ein Produkt; bei neuem Namen ziehen offene Einträge der Einkaufsliste mit."""
+        alt = produkt.name
+        produkt = self._run(self.lager.produkt_aendern, produkt.id, daten, user_id=user_id)
+        if produkt.name != alt and self.entry.options.get(CONF_EINKAUFSLISTE):
+            # erledigt der nächste Abgleich, vor dem Hinzufügen und unter derselben Sperre
+            ursprung = self._umbenennungen.get(produkt.id, (alt, alt))[0]
+            if ursprung == produkt.name:
+                self._umbenennungen.pop(produkt.id, None)
+            else:
+                self._umbenennungen[produkt.id] = (ursprung, produkt.name)
+        return produkt
 
     def fach_umbenennen(self, alt: str, neu: str, ort: str | None, user_id: str | None) -> int:
         """Benenne ein Fach in allen Produkten um."""
@@ -235,6 +250,7 @@ class VorratskellerManager:
     def produkt_loeschen(self, produkt: Produkt, user_id: str | None) -> None:
         """Lösche ein Produkt."""
         self._run(self.lager.produkt_loeschen, produkt.id, user_id=user_id)
+        self._umbenennungen.pop(produkt.id, None)
         async_dispatcher_send(self.hass, SIGNAL_PRODUCT_REMOVED, produkt.id)
 
     # --- Einkaufsliste -------------------------------------------------------
@@ -252,17 +268,80 @@ class VorratskellerManager:
                 return 0
             return await self._sync_einkaufsliste(context)
 
-    async def _sync_einkaufsliste(self, context: Context | None) -> int:
-        entity_id = self.entry.options.get(CONF_EINKAUFSLISTE)
-        if not entity_id:
-            return 0
-        state = self.hass.states.get(entity_id)
-        if state is None:
-            _LOGGER.warning("Einkaufsliste %s nicht gefunden", entity_id)
-            return 0
-        fehlende = self.lager.fehlende()
-        if not fehlende:
-            return 0
+    async def _einkauf_umbenennen(
+        self, entity_id: str, features: int, context: Context | None
+    ) -> set[str]:
+        """Ziehe offene Einträge umbenannter Produkte nach (Zusatz bleibt erhalten).
+
+        Je Produkt wird ein offener Eintrag umbenannt und weitere mit altem Namen entfernt;
+        steht der neue Name schon offen, werden alle alten entfernt. Kann die Liste nicht
+        umbenennen, werden die alten Einträge entfernt. Erledigte Einträge und Einträge ohne
+        UID bleiben unverändert. Gibt die Kennungen der Produkte zurück, deren alte Einträge
+        noch offen stehen: sie bleiben vorgemerkt, und der Abgleich legt für sie nichts an.
+        """
+        offen_bleibt: set[str] = set()
+        kann_umbenennen = bool(features & TodoListEntityFeature.UPDATE_TODO_ITEM)
+        kann_loeschen = bool(features & TodoListEntityFeature.DELETE_TODO_ITEM)
+        suffixe = self._suffixe()
+        for produkt_id, (alt, neu) in list(self._umbenennungen.items()):
+            try:
+                items = await self._offene_eintraege(entity_id, context)
+                alt_namen = {f"{alt}{suffix}".casefold() for suffix in suffixe}
+                neu_namen = {f"{neu}{suffix}".casefold() for suffix in suffixe}
+                treffer = [
+                    item
+                    for item in items
+                    if str(item.get("summary", "")).casefold() in alt_namen and item.get("uid")
+                ]
+                ziel_offen = any(
+                    str(item.get("summary", "")).casefold() in neu_namen
+                    for item in items
+                    if item not in treffer
+                )
+                if treffer and kann_umbenennen and not ziel_offen:
+                    erster = treffer.pop(0)
+                    summary = str(erster["summary"]).casefold()
+                    suffix = next(z for z in suffixe if f"{alt}{z}".casefold() == summary)
+                    await self.hass.services.async_call(
+                        "todo",
+                        "update_item",
+                        {
+                            ATTR_ENTITY_ID: entity_id,
+                            "item": erster["uid"],
+                            "rename": f"{neu}{suffix}",
+                        },
+                        blocking=True,
+                        context=context,
+                    )
+                if treffer and kann_loeschen:
+                    await self.hass.services.async_call(
+                        "todo",
+                        "remove_item",
+                        {ATTR_ENTITY_ID: entity_id, "item": [item["uid"] for item in treffer]},
+                        blocking=True,
+                        context=context,
+                    )
+                    treffer = []
+            except HomeAssistantError as err:
+                _LOGGER.warning("Eintrag „%s“ auf %s nicht umbenannt: %s", alt, entity_id, err)
+                offen_bleibt.add(produkt_id)
+                continue
+            if treffer and not (kann_umbenennen and not ziel_offen):
+                # alte Einträge stehen noch offen (Liste kann weder umbenennen noch löschen):
+                # sie vertreten das Produkt, bis jemand sie abhakt
+                offen_bleibt.add(produkt_id)
+                continue
+            del self._umbenennungen[produkt_id]
+        return offen_bleibt
+
+    @staticmethod
+    def _suffixe() -> set[str]:
+        """Zusätze aller Sprachen, damit Einträge auch nach einem Sprachwechsel zählen."""
+        return {texte["einkauf_suffix"] for texte in TEXTE.values()}
+
+    async def _offene_eintraege(
+        self, entity_id: str, context: Context | None
+    ) -> list[dict[str, Any]]:
         response = await self.hass.services.async_call(
             "todo",
             "get_items",
@@ -271,15 +350,29 @@ class VorratskellerManager:
             return_response=True,
             context=context,
         )
+        return list(response.get(entity_id, {}).get("items", []))  # type: ignore[union-attr]
+
+    async def _sync_einkaufsliste(self, context: Context | None) -> int:
+        entity_id = self.entry.options.get(CONF_EINKAUFSLISTE)
+        if not entity_id:
+            return 0
+        state = self.hass.states.get(entity_id)
+        if state is None:
+            _LOGGER.warning("Einkaufsliste %s nicht gefunden", entity_id)
+            return 0
+        features = int(state.attributes.get(ATTR_SUPPORTED_FEATURES, 0))
+        gescheitert: set[str] = set()
+        if self._umbenennungen:
+            gescheitert = await self._einkauf_umbenennen(entity_id, features, context)
+        fehlende = [(p, f) for p, f in self.lager.fehlende() if p.id not in gescheitert]
+        if not fehlende:
+            return 0
         offen = {
             str(item.get("summary", "")).casefold()
-            for item in response.get(entity_id, {}).get("items", [])  # type: ignore[union-attr]
+            for item in await self._offene_eintraege(entity_id, context)
         }
-        mit_beschreibung = bool(
-            int(state.attributes.get(ATTR_SUPPORTED_FEATURES, 0))
-            & TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
-        )
-        suffixe = {texte["einkauf_suffix"] for texte in TEXTE.values()}
+        mit_beschreibung = bool(features & TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM)
+        suffixe = self._suffixe()
         neu = 0
         for produkt, fehlt in fehlende:
             summary = f"{produkt.name}{text(self.hass, 'einkauf_suffix')}"
