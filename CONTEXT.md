@@ -75,6 +75,7 @@ zxing-Rückfall erkennt QR, WASM vom eigenen Server, keine Anfragen nach außen 
 - 0.6.1 (vorbereitet, Release mit KB): keine Dubletten auf der Einkaufsliste nach Sprachwechsel oder Umbenennen.
   Beim Umbenennen zieht der offene Eintrag mit (`todo.update_item` mit `rename`, Zusatz bleibt); steht der neue
   Name schon offen, wird der alte entfernt; erledigte Einträge bleiben. Tests auf HA 2026.12 (`pytest-homeassistant`).
+  Umbenennungen merkt `produkt_aendern` je Produkt vor, der nächste Abgleich zieht sie unter derselben Sperre nach.
 - Releases bis v0.6.0 erstellt; installiert zu Hause (KB), Dashboard angelegt. Tests zu Hause stehen aus (KB:
   „testen später“): Kamera, Etikettendruck auf echtem Bogen, Panel am Tablet.
 - Marketplace: Antrag hacs/default#14729 am 2026-11-24 aufgenommen (Frenck). Vorratskeller steht in der
@@ -105,4 +106,8 @@ zxing-Rückfall erkennt QR, WASM vom eigenen Server, keine Anfragen nach außen 
 - KB: Kellertablet-Benutzer in HA mit „nur lokal anmelden“ (HA über Cloudflare erreichbar).
 - Nicht geprüft: Dialog „Neues Dashboard“ → Community-Dashboards (Bildschirm im Test nicht verfügbar;
   Dashboard per gleicher WebSocket-API angelegt), Druck der Etiketten, Kamera am echten Gerät.
+- Einkaufsliste, bewusst offen (Codex-Review 2026-12-14): Vormerkungen fürs Umbenennen leben nur im Speicher
+  (Neustart innerhalb von 5 s nach dem Umbenennen → einmal Dublette). Einträge werden über den Text erkannt, nicht
+  über eine gespeicherte Zuordnung Produkt → To-do-UID; von Hand angelegte Einträge mit „ (Vorrat)“ zählen daher
+  als eigene, gleichnamige Produkte teilen sich einen Eintrag. Feste Zuordnung wäre ein eigener Umbau.
 - Später möglich: To-do-Liste „bald verbrauchen“, Diagnose-Download, Produkt-QR-Etiketten.

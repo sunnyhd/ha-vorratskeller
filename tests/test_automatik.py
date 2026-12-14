@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant import config_entries
+from homeassistant.components.todo import TodoListEntityFeature
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -243,6 +244,70 @@ async def test_einkaufsliste_umbenennen_fehler_ohne_dublette(
     summaries = [i["summary"] for i in await items(hass, einkaufsliste)]
     assert summaries.count("Haltbare Milch (Vorrat)") == 1
     assert "H-Milch (Vorrat)" not in summaries
+
+
+@pytest.mark.parametrize("options", [{"einkaufsliste": "todo.shopping_list"}])
+async def test_einkaufsliste_umbenennen_kette_nach_fehler(
+    hass: HomeAssistant, einkaufsliste: str, setup_integration: MockConfigEntry
+) -> None:
+    """A→B scheitert, dann B→C: am Ende genau ein Eintrag mit C."""
+    manager = setup_integration.runtime_data
+    await manager.async_sync_einkaufsliste()
+    vorher = await items(hass, einkaufsliste)
+    await hass.services.async_call(
+        DOMAIN, "produkt_aendern", {"produkt": "h-milch", "name": "Haltbare Milch"}, blocking=True
+    )
+    with patch(
+        "homeassistant.components.shopping_list.todo.ShoppingTodoListEntity.async_update_todo_item",
+        side_effect=HomeAssistantError("Liste nicht erreichbar"),
+    ):
+        assert await manager.async_sync_einkaufsliste() == 0
+    await hass.services.async_call(
+        DOMAIN, "produkt_aendern", {"produkt": "h-milch", "name": "UHT-Milch"}, blocking=True
+    )
+    assert await manager.async_sync_einkaufsliste() == 0
+    summaries = [i["summary"] for i in await items(hass, einkaufsliste)]
+    milch = [x for x in summaries if "Milch" in x]
+    assert milch == ["UHT-Milch (Vorrat)"]
+    assert len(summaries) == len(vorher)
+
+
+@pytest.mark.parametrize("options", [{"einkaufsliste": "todo.shopping_list"}])
+@pytest.mark.parametrize(
+    ("features", "erwartet"),
+    [
+        # nur anlegen und löschen: alter Eintrag weg, neuer angelegt
+        (
+            TodoListEntityFeature.CREATE_TODO_ITEM | TodoListEntityFeature.DELETE_TODO_ITEM,
+            ["Haltbare Milch (Vorrat)"],
+        ),
+        # nur anlegen: alter Eintrag vertritt das Produkt, nichts doppelt
+        (TodoListEntityFeature.CREATE_TODO_ITEM, ["H-Milch (Vorrat)"]),
+    ],
+)
+async def test_einkaufsliste_umbenennen_ohne_update(
+    hass: HomeAssistant,
+    einkaufsliste: str,
+    setup_integration: MockConfigEntry,
+    features: TodoListEntityFeature,
+    erwartet: list[str],
+) -> None:
+    """Listen ohne Umbenennen erzeugen beim Umbenennen keine Dublette."""
+    manager = setup_integration.runtime_data
+    await manager.async_sync_einkaufsliste()
+    vorher = await items(hass, einkaufsliste)
+    state = hass.states.get(einkaufsliste)
+    hass.states.async_set(
+        einkaufsliste, state.state, {**state.attributes, "supported_features": features}
+    )
+    await hass.services.async_call(
+        DOMAIN, "produkt_aendern", {"produkt": "h-milch", "name": "Haltbare Milch"}, blocking=True
+    )
+    await manager.async_sync_einkaufsliste()
+    await manager.async_sync_einkaufsliste()
+    summaries = [i["summary"] for i in await items(hass, einkaufsliste)]
+    assert [x for x in summaries if "Milch" in x] == erwartet
+    assert len(summaries) == len(vorher)
 
 
 @pytest.mark.parametrize("options", [{"einkaufsliste": "todo.shopping_list"}])
